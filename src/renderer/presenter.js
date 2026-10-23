@@ -1,4 +1,5 @@
-import { loadDoc, SlideView, renderThumb, pageText } from './lib/pdfview.js';
+import { loadDoc, SlideView, renderThumb, pageText, pageSize, renderPageImage } from './lib/pdfview.js';
+import { EXPORT_DPI, DEFAULT_DPI, exportPixels, withDpi } from './lib/imagemeta.mjs';
 import { RenderQueue } from './lib/renderqueue.js';
 import { ThumbStore } from './lib/thumbstore.js';
 import { bindKeys, bindDropOpen, bindWheel } from './lib/keys.js';
@@ -24,6 +25,16 @@ const els = {
   displayList: $('display-list'),
   reopenLast: $('reopen-last'),
   showBtn: $('btn-fullscreen'),
+  exportDialog: $('export-dialog'),
+  exportPage: $('export-page'),
+  exportDpi: $('export-dpi'),
+  exportQualityRow: $('export-quality-row'),
+  exportQuality: $('export-quality'),
+  exportQualityValue: $('export-quality-value'),
+  exportSize: $('export-size'),
+  exportError: $('export-error'),
+  exportGo: $('export-go'),
+  exportCancel: $('export-cancel'),
 };
 
 const currentView = new SlideView($('stage-current'));
@@ -673,6 +684,156 @@ function overviewColumns() {
   if (!first) return 1;
   return Math.max(1, Math.round(els.overviewGrid.clientWidth / (first.getBoundingClientRect().width + 14)));
 }
+
+// ---------------------------------------------------------------------------
+// Слайд как картинка
+// ---------------------------------------------------------------------------
+/** Последний выбор: следующий слайд сохраняется так же, без перенастройки. */
+const exportChoice = { format: 'png', dpi: DEFAULT_DPI, quality: 90 };
+/** Открытое сохранение: чей слайд, его размер в пунктах и идёт ли запись. */
+let exportJob = null;
+
+els.exportDpi.replaceChildren(
+  ...EXPORT_DPI.map((dpi) => {
+    const opt = document.createElement('option');
+    opt.value = String(dpi);
+    opt.textContent = `${dpi} dpi`;
+    return opt;
+  }),
+);
+
+function openExportDialog(page) {
+  if (!activePdf || exportJob?.busy) return;
+  if (!Number.isInteger(page) || page < 1 || page > activePdf.numPages) return;
+  const job = { pdf: activePdf, id: loadedId, page, size: null, busy: false };
+  exportJob = job;
+
+  const radio = document.querySelector(`input[name="export-format"][value="${exportChoice.format}"]`);
+  if (radio) radio.checked = true;
+  els.exportDpi.value = String(exportChoice.dpi);
+  els.exportQuality.value = String(exportChoice.quality);
+  els.exportError.hidden = true;
+  showExportState();
+  els.exportDialog.hidden = false;
+
+  pageSize(job.pdf, page)
+    .then((size) => {
+      if (exportJob !== job) return;
+      job.size = size;
+      showExportState();
+    })
+    .catch(() => {});
+}
+
+function readExportChoice() {
+  const format = document.querySelector('input[name="export-format"]:checked')?.value === 'jpeg' ? 'jpeg' : 'png';
+  const dpi = EXPORT_DPI.includes(Number(els.exportDpi.value)) ? Number(els.exportDpi.value) : DEFAULT_DPI;
+  const quality = Math.min(100, Math.max(50, Number(els.exportQuality.value) || 90));
+  return { format, dpi, quality };
+}
+
+/** Подписи и доступность кнопок по текущему выбору; размер — как только известен. */
+function showExportState() {
+  const job = exportJob;
+  if (!job) return;
+  const choice = readExportChoice();
+  els.exportPage.textContent = `Слайд ${job.page}`;
+  els.exportQualityRow.hidden = choice.format !== 'jpeg';
+  els.exportQualityValue.value = `${choice.quality}%`;
+  els.exportQualityValue.textContent = `${choice.quality}%`;
+
+  let fits = true;
+  if (job.size) {
+    const px = exportPixels(job.size, choice.dpi);
+    fits = px.fits;
+    els.exportSize.textContent = fits
+      ? `${px.width} × ${px.height} пикс.`
+      : `${px.width} × ${px.height} пикс. — слишком крупно, уменьшите разрешение.`;
+    els.exportSize.classList.toggle('error', !fits);
+  } else {
+    els.exportSize.textContent = '';
+  }
+
+  for (const el of els.exportDialog.querySelectorAll('input, select')) el.disabled = job.busy;
+  els.exportCancel.disabled = job.busy;
+  els.exportGo.disabled = job.busy || !job.size || !fits;
+  els.exportGo.textContent = job.busy ? 'Сохраняю…' : 'Сохранить…';
+}
+
+async function doExport() {
+  const job = exportJob;
+  if (!job || job.busy || !job.size) return;
+  const choice = readExportChoice();
+  if (!exportPixels(job.size, choice.dpi).fits) return;
+  Object.assign(exportChoice, choice);
+
+  job.busy = true;
+  els.exportError.hidden = true;
+  showExportState();
+
+  let target = null;
+  try {
+    target = await window.deck.exportPick(job.id, job.page, choice.format);
+    if (!target) return; // передумали в диалоге — остаёмся в окне выбора
+
+    const mime = choice.format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    let canvas = await renderPageImage(job.pdf, job.page, choice.dpi);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, mime, choice.quality / 100));
+    // Канва в 600 dpi — сотни мегабайт; отпускаем сразу, не дожидаясь сборщика.
+    canvas.width = 0;
+    canvas.height = 0;
+    canvas = null;
+    if (!blob) throw new Error('canvas.toBlob');
+
+    const bytes = withDpi(new Uint8Array(await blob.arrayBuffer()), mime, choice.dpi);
+    const res = await window.deck.exportWrite(target.token, bytes);
+    target = null;
+    if (!res?.ok) throw new Error(res?.error || '');
+    if (exportJob === job) {
+      exportJob = null;
+      els.exportDialog.hidden = true;
+    }
+  } catch (err) {
+    els.exportError.textContent = `Не удалось сохранить: ${err?.message || err}`;
+    els.exportError.hidden = false;
+  } finally {
+    // Жетон, по которому так ничего и не записали, сжигаем.
+    if (target) window.deck.exportWrite(target.token, null);
+    job.busy = false;
+    if (exportJob === job) showExportState();
+  }
+}
+
+function closeExportDialog() {
+  if (exportJob?.busy) return;
+  exportJob = null;
+  els.exportDialog.hidden = true;
+}
+
+/** Правый щелчок по миниатюре в полосе или в сетке всех слайдов. */
+function onThumbContextMenu(e) {
+  const thumb = e.target instanceof Element ? e.target.closest('.thumb[data-page]') : null;
+  if (!thumb || !activePdf) return;
+  e.preventDefault();
+  window.deck.ctxPage(Number(thumb.dataset.page));
+}
+
+els.filmstrip.addEventListener('contextmenu', onThumbContextMenu);
+els.overviewGrid.addEventListener('contextmenu', onThumbContextMenu);
+window.deck.onExportOpen(openExportDialog);
+els.exportCancel.addEventListener('click', closeExportDialog);
+els.exportGo.addEventListener('click', doExport);
+els.exportDialog.addEventListener('input', showExportState);
+els.exportDialog.addEventListener('change', showExportState);
+els.exportDialog.addEventListener('click', (e) => {
+  if (e.target === els.exportDialog) closeExportDialog();
+});
+// Клавиши внутри окна выбора не доходят до общего обработчика: иначе пробел
+// на кнопке или стрелки в списке листали бы показ у зрителей.
+els.exportDialog.addEventListener('keydown', (e) => {
+  e.stopPropagation();
+  if (e.key === 'Escape') closeExportDialog();
+});
 
 // ---------------------------------------------------------------------------
 // Ввод

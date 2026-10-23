@@ -22,6 +22,21 @@ contextBridge.exposeInMainWorld('deck', {
   thumbPut: (id, page, width, dataUrl) =>
     ipcRenderer.invoke('thumb:put', { id, page, width, dataUrl }),
 
+  /** Правый щелчок по слайду: системное меню рисует main. */
+  ctxPage: (page) => ipcRenderer.send('ctx:page', { page }),
+
+  /** Диалог сохранения картинки: возвращает жетон на запись или null. */
+  exportPick: (id, page, format) => ipcRenderer.invoke('export:pick', { id, page, format }),
+
+  /** Байты картинки по жетону; null вместо байтов сжигает жетон. */
+  exportWrite: (token, bytes) => ipcRenderer.invoke('export:write', { token, bytes }),
+
+  onExportOpen: (cb) => {
+    const h = (_e, page) => cb(page);
+    ipcRenderer.on('export:open', h);
+    return () => ipcRenderer.off('export:open', h);
+  },
+
   onState: (cb) => {
     const h = (_e, s) => cb(s);
     ipcRenderer.on('state', h);

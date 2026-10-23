@@ -108,6 +108,43 @@
       </div>
     </div>
 
+    <div id="export-dialog" class="modal" hidden>
+      <div class="modal-card export" role="dialog" aria-modal="true" aria-labelledby="export-title">
+        <div class="modal-head">
+          <h2 id="export-title">Сохранить как изображение</h2>
+        </div>
+        <div class="modal-body">
+          <p id="export-page" class="export-page">Слайд 1</p>
+          <p class="field-label">Формат</p>
+          <label class="checkbox">
+            <input type="radio" name="export-format" value="png" checked />
+            <span>PNG — без потерь</span>
+          </label>
+          <label class="checkbox export-gap">
+            <input type="radio" name="export-format" value="jpeg" />
+            <span>JPEG — файл меньше</span>
+          </label>
+          <label class="field">
+            <span>Разрешение</span>
+            <select id="export-dpi" class="select"></select>
+          </label>
+          <label id="export-quality-row" class="field" hidden>
+            <span>Качество JPEG</span>
+            <span class="range">
+              <input id="export-quality" type="range" min="50" max="100" step="5" value="90" />
+              <output id="export-quality-value" for="export-quality">90%</output>
+            </span>
+          </label>
+          <p id="export-size" class="export-size"></p>
+          <p id="export-error" class="error" hidden></p>
+          <div class="modal-buttons">
+            <button id="export-cancel" class="ghost">Отмена</button>
+            <button id="export-go" class="primary">Сохранить…</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <div id="overview" class="overview" hidden>
       <div class="overview-head">
         <span>Все слайды — <span id="overview-total">0</span></span>

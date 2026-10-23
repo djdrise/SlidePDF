@@ -319,3 +319,36 @@ export async function pageText(doc, n) {
     return '';
   }
 }
+
+/** Размер страницы в пунктах (1/72 дюйма). */
+export async function pageSize(doc, n) {
+  const page = await acquirePage(doc, n);
+  try {
+    const v = page.getViewport({ scale: 1 });
+    return { width: v.width, height: v.height };
+  } finally {
+    releasePage(doc, n);
+  }
+}
+
+/**
+ * Страница целиком в заданном разрешении — для сохранения картинкой.
+ * Белая подложка нужна, чтобы прозрачные места не вышли чёрными в JPEG.
+ * @returns {Promise<HTMLCanvasElement>}
+ */
+export async function renderPageImage(doc, n, dpi) {
+  const page = await acquirePage(doc, n);
+  try {
+    const viewport = page.getViewport({ scale: dpi / 72 });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    const ctx = canvas.getContext('2d', { alpha: false });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvas, canvasContext: ctx, viewport }).promise;
+    return canvas;
+  } finally {
+    releasePage(doc, n);
+  }
+}

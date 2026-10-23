@@ -438,3 +438,32 @@ kbd {
   border: 1px solid var(--line); border-radius: 999px;
   padding: 2px 7px; white-space: nowrap;
 }
+
+/* ---------- Сохранение слайда картинкой ---------- */
+.modal-card.export { width: min(360px, 100%); }
+.export-page { margin: 0 0 12px; color: var(--dim); }
+.export-gap { margin-top: 6px; }
+.field {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.field[hidden] { display: none; }
+.select {
+  height: 28px;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.range { display: flex; align-items: center; gap: 8px; }
+.range input { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
+.range output { width: 38px; text-align: right; font-variant-numeric: tabular-nums; }
+.export-size { margin: 12px 0 0; color: var(--dim); font-variant-numeric: tabular-nums; }
+.error { margin: 4px 0 0; color: #b42318; }
+.error[hidden] { display: none; }
+.modal-buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

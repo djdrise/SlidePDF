@@ -728,6 +728,63 @@ async function sweepThumbs() {
 }
 
 // ---------------------------------------------------------------------------
+// Слайд как картинка
+// ---------------------------------------------------------------------------
+// Рисует окно лектора — PDF разобран там, — а куда писать, решает только
+// главный процесс: окно получает жетон, а не путь, и записать что-то мимо
+// выбранного человеком файла не может.
+
+// Меню системное: выглядит как везде в этой ОС и не упирается в края окна.
+ipcMain.on('ctx:page', (_e, { page } = {}) => {
+  if (!presenterWin || !Number.isInteger(page) || page < 1) return;
+  Menu.buildFromTemplate([
+    {
+      label: 'Сохранить слайд как изображение…',
+      click: () => presenterWin?.webContents.send('export:open', page),
+    },
+  ]).popup({ window: presenterWin });
+});
+
+/** Жетон → путь, выбранный в диалоге сохранения. Жетон одноразовый. */
+const exportTargets = new Map();
+let exportSeq = 0;
+/** Куда сохраняли в прошлый раз — туда же предложим и следующий слайд. */
+let lastExportDir = null;
+
+ipcMain.handle('export:pick', async (_e, { id, page, format } = {}) => {
+  const doc = docById(id);
+  if (!doc || !presenterWin) return null;
+  const jpeg = format === 'jpeg';
+  const base = doc.name.replace(/\.pdf$/i, '');
+  const dir = lastExportDir || path.dirname(doc.path);
+  const res = await dialog.showSaveDialog(presenterWin, {
+    title: 'Сохранить как изображение',
+    defaultPath: path.join(dir, `${base} — слайд ${page}.${jpeg ? 'jpg' : 'png'}`),
+    filters: [jpeg ? { name: 'JPEG', extensions: ['jpg', 'jpeg'] } : { name: 'PNG', extensions: ['png'] }],
+  });
+  if (res.canceled || !res.filePath) return null;
+  lastExportDir = path.dirname(res.filePath);
+  const token = String(++exportSeq);
+  exportTargets.set(token, res.filePath);
+  return { token, name: path.basename(res.filePath) };
+});
+
+/** Байты картинки по жетону; null вместо байтов — передумали, жетон сгорает. */
+ipcMain.handle('export:write', async (_e, { token, bytes } = {}) => {
+  const file = exportTargets.get(token);
+  exportTargets.delete(token);
+  if (!file) return { ok: false, error: 'файл не выбран' };
+  if (bytes == null) return { ok: true, skipped: true };
+  if (!(bytes instanceof Uint8Array) || !bytes.length) return { ok: false, error: 'пустая картинка' };
+  try {
+    await fs.writeFile(file, bytes);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// ---------------------------------------------------------------------------
 // Меню
 // ---------------------------------------------------------------------------
 function buildMenu() {
