@@ -3,6 +3,8 @@ import { bindKeys, bindDropOpen, bindWheel } from './lib/keys.js';
 
 const stage = document.getElementById('stage');
 const blank = document.getElementById('blank');
+const blankImage = document.getElementById('blank-image');
+blankImage.addEventListener('error', () => { blankImage.hidden = true; });
 const hint = document.getElementById('hint');
 const view = new SlideView(stage);
 
@@ -124,6 +126,14 @@ function applyState(s) {
     document.body.classList.remove('cursor-visible');
   }
   wasShowing = showing;
+
+  // Загружаем заранее, чтобы B сразу закрывала слайд готовой заставкой.
+  const imageUrl = s.blankImageUrl || '';
+  if (blankImage.getAttribute('src') !== imageUrl) {
+    blankImage.hidden = !imageUrl;
+    if (imageUrl) blankImage.src = imageUrl;
+    else blankImage.removeAttribute('src');
+  }
 
   if (s.blank === 'none') {
     blank.hidden = true;

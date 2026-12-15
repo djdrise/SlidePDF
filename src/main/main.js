@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, screen, Menu, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, Menu, shell, nativeImage } = require('electron');
+const { pathToFileURL } = require('node:url');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
@@ -28,6 +29,8 @@ const state = {
   docs: [],
   activeId: null,
   blank: 'none', // none | black
+  blankImageUrl: null,
+  blankImageName: null,
   /**
    * Стоп-кадр: зал остаётся на этом слайде, пока лектор листает у себя.
    * Держим и вкладку, и страницу — иначе переключение вкладок утащило бы
@@ -68,11 +71,22 @@ function syncMenu() {
 
 // Настройки переживают перезапуск: лежат рядом с остальными данными программы.
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+const blankImageFile = () => path.join(app.getPath('userData'), 'blank-image.png');
+
+function refreshBlankImageUrl() {
+  const url = pathToFileURL(blankImageFile());
+  url.searchParams.set('v', String(Date.now()));
+  state.blankImageUrl = url.href;
+}
 
 function loadSettings() {
   try {
     const saved = JSON.parse(fsSync.readFileSync(settingsFile(), 'utf8'));
     state.reopenLast = Boolean(saved.reopenLast);
+    if (typeof saved.blankImageName === 'string' && fsSync.existsSync(blankImageFile())) {
+      state.blankImageName = saved.blankImageName;
+      refreshBlankImageUrl();
+    }
     return Array.isArray(saved.files) ? saved : { files: [], activePath: null };
   } catch {
     // Файла ещё нет или он испорчен — остаёмся на значениях по умолчанию.
@@ -87,6 +101,7 @@ function saveSettings() {
   const data = state.reopenLast
     ? { reopenLast: true, files: state.docs.map((d) => d.path), activePath: active ? active.path : null }
     : { reopenLast: false };
+  data.blankImageName = state.blankImageName;
   try {
     fsSync.writeFileSync(settingsFile(), JSON.stringify(data, null, 2));
   } catch {
@@ -615,6 +630,53 @@ ipcMain.on('cmd', async (_e, msg) => {
 
 ipcMain.handle('state:get', () => ({ ...state, docs: state.docs.map((d) => ({ ...d })) }));
 
+// Изображение копируем в данные приложения: перенос исходника не сломает заставку.
+let choosingBlankImage = false;
+ipcMain.handle('settings:pickBlankImage', async (event) => {
+  if (event.sender !== presenterWin?.webContents || choosingBlankImage) return;
+  choosingBlankImage = true;
+  try {
+    const result = await dialog.showOpenDialog(presenterWin, {
+      title: 'Изображение для скрытого экрана',
+      filters: [{ name: 'Изображения', extensions: ['png', 'jpg', 'jpeg'] }],
+      properties: ['openFile'],
+    });
+    if (result.canceled || !result.filePaths.length) return;
+    const file = result.filePaths[0];
+    const stat = await fs.stat(file);
+    if (stat.size > 20 * 1024 * 1024) throw new Error('Выберите изображение размером не более 20 МБ.');
+    const image = nativeImage.createFromPath(file);
+    if (image.isEmpty()) throw new Error('Не удалось прочитать изображение. Выберите PNG или JPEG.');
+    const { width, height } = image.getSize();
+    if (width * height > 40e6) throw new Error('Выберите изображение не более 40 мегапикселей.');
+    await fs.mkdir(app.getPath('userData'), { recursive: true });
+    const temp = blankImageFile() + '.tmp';
+    await fs.writeFile(temp, image.toPNG());
+    await fs.rename(temp, blankImageFile());
+    state.blankImageName = path.basename(file);
+    refreshBlankImageUrl();
+    saveSettings();
+    broadcast();
+  } catch (err) {
+    dialog.showErrorBox('Не удалось установить изображение', err.message);
+  } finally {
+    choosingBlankImage = false;
+  }
+});
+
+ipcMain.handle('settings:clearBlankImage', async (event) => {
+  if (event.sender !== presenterWin?.webContents || choosingBlankImage) return;
+  try {
+    await fs.rm(blankImageFile(), { force: true });
+    state.blankImageUrl = null;
+    state.blankImageName = null;
+    saveSettings();
+    broadcast();
+  } catch (err) {
+    dialog.showErrorBox('Не удалось удалить изображение', err.message);
+  }
+});
+
 /**
  * Размер документа. Раньше окно получало сами байты: файл читался целиком и
  * копировался через IPC — и так для каждого из двух окон. Теперь окно узнаёт
@@ -826,7 +888,7 @@ function buildMenu() {
         { label: 'Следующий слайд', ...hint('Right'), click: send('next') },
         { label: 'Предыдущий слайд', ...hint('Left'), click: send('prev') },
         { type: 'separator' },
-        { label: 'Чёрный экран', ...hint('B'), click: send('blank', { mode: 'black' }) },
+        { label: 'Скрыть экран', ...hint('B'), click: send('blank', { mode: 'black' }) },
         {
           label: 'Стоп-кадр для зала',
           ...hint('F'),

@@ -157,7 +157,7 @@ again two seconds after the mouse stops moving.
 | digits, then <kbd>Enter</kbd> | jump to a slide by number |
 | <kbd>G</kbd> | grid of all slides |
 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | next / previous tab |
-| <kbd>B</kbd> | black out the audience screen |
+| <kbd>B</kbd> | hide the slide: selected image or black screen |
 | <kbd>F</kbd> | freeze: the room stays on the slide while you browse |
 | <kbd>F5</kbd> | start / end the show |
 | <kbd>O</kbd> | open a PDF |

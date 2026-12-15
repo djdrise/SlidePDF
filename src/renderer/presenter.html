@@ -31,7 +31,15 @@
             <path fill="currentColor" fill-rule="evenodd" d="M8.44 3.84 L8.72 1.50 L11.28 1.50 L11.56 3.84 L13.25 4.55 L15.11 3.08 L16.92 4.89 L15.45 6.75 L16.16 8.44 L18.50 8.72 L18.50 11.28 L16.16 11.56 L15.45 13.25 L16.92 15.11 L15.11 16.92 L13.25 15.45 L11.56 16.16 L11.28 18.50 L8.72 18.50 L8.44 16.16 L6.75 15.45 L4.89 16.92 L3.08 15.11 L4.55 13.25 L3.84 11.56 L1.50 11.28 L1.50 8.72 L3.84 8.44 L4.55 6.75 L3.08 4.89 L4.89 3.08 L6.75 4.55 Z M10 7.1a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 1 0 0-5.8Z" />
           </svg>
         </button>
-        <button id="btn-fullscreen" class="primary" title="Начать / завершить показ (F5)">Показ</button>
+        <button id="btn-fullscreen" class="primary" title="Начать показ (F5)">
+          <svg id="show-play-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+            <path d="M6 3.5a.75.75 0 0 1 1.14-.64l10 6.5a.75.75 0 0 1 0 1.28l-10 6.5A.75.75 0 0 1 6 16.5Z" fill="currentColor" />
+          </svg>
+          <svg id="show-stop-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" hidden>
+            <rect x="4" y="4" width="12" height="12" rx="1.5" fill="currentColor" />
+          </svg>
+          <span id="show-label">Показ</span>
+        </button>
       </div>
     </header>
 
@@ -67,7 +75,7 @@
 
     <div id="help" class="help">
       <kbd>F5</kbd> показ <kbd>Esc</kbd> выйти <kbd>→</kbd> вперёд <kbd>←</kbd> назад
-      <kbd>G</kbd> все слайды <kbd>B</kbd> чёрный экран <kbd>F</kbd> стоп-кадр
+      <kbd>G</kbd> все слайды <kbd>B</kbd> скрыть экран <kbd>F</kbd> стоп-кадр
       <kbd>Ctrl</kbd>+<kbd>Tab</kbd> вкладки <kbd>цифры</kbd> к слайду
     </div>
 
@@ -93,6 +101,18 @@
           <p class="field-hint">
             Слайд уходит на выбранный экран, режим лектора остаётся на другом.
             Если экран один, показ разворачивается поверх окна лектора.
+          </p>
+
+          <p class="field-label field-label-next">Скрытый экран (B)</p>
+          <img id="blank-image-preview" class="blank-image-preview" alt="Изображение для зрителей при скрытом экране" hidden />
+          <p id="blank-image-name" class="field-hint">Чёрный экран</p>
+          <div class="blank-image-actions">
+            <button id="blank-image-pick" class="ghost">Выбрать изображение…</button>
+            <button id="blank-image-clear" class="ghost" hidden>Удалить</button>
+          </div>
+          <p class="field-hint">
+            По B зрители увидят выбранную картинку, а если её нет — чёрный экран.
+            PNG или JPEG, до 20 МБ и 40 мегапикселей. Изображение сохраняется в приложении.
           </p>
 
           <p class="field-label field-label-next">При запуске</p>

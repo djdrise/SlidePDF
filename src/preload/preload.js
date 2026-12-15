@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('deck', {
 
   /** Текущее состояние (при старте окна). */
   getState: () => ipcRenderer.invoke('state:get'),
+  pickBlankImage: () => ipcRenderer.invoke('settings:pickBlankImage'),
+  clearBlankImage: () => ipcRenderer.invoke('settings:clearBlankImage'),
 
   /** Размер документа по id вкладки: сами байты окно потом берёт кусками. */
   docSource: (id) => ipcRenderer.invoke('doc:source', id),

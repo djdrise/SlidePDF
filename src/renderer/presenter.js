@@ -24,7 +24,14 @@ const els = {
   settings: $('settings'),
   displayList: $('display-list'),
   reopenLast: $('reopen-last'),
+  blankImagePreview: $('blank-image-preview'),
+  blankImageName: $('blank-image-name'),
+  blankImagePick: $('blank-image-pick'),
+  blankImageClear: $('blank-image-clear'),
   showBtn: $('btn-fullscreen'),
+  showLabel: $('show-label'),
+  showPlayIcon: $('show-play-icon'),
+  showStopIcon: $('show-stop-icon'),
   exportDialog: $('export-dialog'),
   exportPage: $('export-page'),
   exportDpi: $('export-dpi'),
@@ -583,9 +590,21 @@ function renderChrome(s) {
   // Счётчик прячем целиком, пока считать нечего.
   const doc = s.docs.find((d) => d.id === s.activeId) || null;
   els.reopenLast.checked = Boolean(s.reopenLast);
+  const imageUrl = s.blankImageUrl || '';
+  if (els.blankImagePreview.getAttribute('src') !== imageUrl) {
+    if (imageUrl) els.blankImagePreview.src = imageUrl;
+    else els.blankImagePreview.removeAttribute('src');
+  }
+  els.blankImagePreview.hidden = !imageUrl;
+  els.blankImageName.textContent = s.blankImageName || 'Чёрный экран';
+  els.blankImageClear.hidden = !imageUrl;
 
   // Без открытого файла показывать нечего — кнопку гасим.
   els.showBtn.disabled = !doc;
+  els.showLabel.textContent = s.audienceFullscreen ? 'Остановить показ' : 'Показ';
+  els.showPlayIcon.toggleAttribute('hidden', Boolean(s.audienceFullscreen));
+  els.showStopIcon.toggleAttribute('hidden', !s.audienceFullscreen);
+  els.showBtn.title = s.audienceFullscreen ? 'Остановить показ (F5)' : 'Начать показ (F5)';
   els.pages.hidden = !doc || !doc.pageCount;
   if (!els.pages.hidden) els.pages.textContent = `${doc.page} / ${doc.pageCount}`;
 
@@ -887,6 +906,18 @@ $('btn-settings').addEventListener('click', () => (settingsOpen ? closeSettings(
 $('settings-close').addEventListener('click', closeSettings);
 els.reopenLast.addEventListener('change', (e) =>
   window.deck.cmd('settings:set', { reopenLast: e.target.checked }));
+async function changeBlankImage(action) {
+  els.blankImagePick.disabled = true;
+  els.blankImageClear.disabled = true;
+  try {
+    await action();
+  } finally {
+    els.blankImagePick.disabled = false;
+    els.blankImageClear.disabled = false;
+  }
+}
+els.blankImagePick.addEventListener('click', () => changeBlankImage(() => window.deck.pickBlankImage()));
+els.blankImageClear.addEventListener('click', () => changeBlankImage(() => window.deck.clearBlankImage()));
 els.settings.addEventListener('click', (e) => {
   // Клик мимо карточки закрывает окно.
   if (e.target === els.settings) closeSettings();
